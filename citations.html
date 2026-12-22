@@ -1,0 +1,741 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="favicon.svg" type="image/svg+xml">
+    <link rel="icon" href="favicon.ico" sizes="48x48">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png">
+    <title>Citation Tracker | Michaël Hemmer, PhD</title>
+    <meta name="description" content="Free tool: enter an ORCID iD and see month-by-month citations of a researcher's papers, in total and per paper, from OpenAlex open data.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="resources/css/base.css">
+    <link rel="stylesheet" href="resources/css/tools.css">
+    <link rel="stylesheet" href="resources/css/citations.css">
+</head>
+<body>
+
+    <header class="site-header">
+        <div class="site-header__inner">
+            <a class="brand" href="index.html">Michaël Hemmer<em>.</em></a>
+            <nav aria-label="Primary">
+                <ul>
+                    <li><a href="index.html">Home</a></li>
+                    <li><a href="aboutme.html">About</a></li>
+                    <li><a href="research.html">Research</a></li>
+                    <li><a href="publications.html">Publications</a></li>
+                    <li><a href="stretched-pulse.html" aria-current="page">Tools</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </nav>
+        </div>
+    </header>
+
+    <main>
+        <div class="page-heading">
+            <p class="tool-links">Tools: <a href="stretched-pulse.html">Stretched pulse calculator</a> &middot; Citation tracker</p>
+            <h1>Citation tracker</h1>
+            <hr class="rule">
+            <p>Enter an ORCID iD and see, month by month, how often a researcher's papers were cited in a given year: in total, and paper by paper. Data come from OpenAlex, the open catalogue of scholarly works.</p>
+        </div>
+
+        <div class="tool-stack">
+
+            <!-- ============ Search ============ -->
+            <section class="tool-card" aria-labelledby="searchTitle">
+                <h2 id="searchTitle">Search</h2>
+
+                <form id="form" novalidate>
+                    <div class="search-grid">
+                        <div class="field">
+                            <label for="author">ORCID iD or OpenAlex author ID</label>
+                            <div class="field__row">
+                                <input id="author" type="text" placeholder="0000-0002-1825-0097" autocomplete="off" spellcheck="false">
+                            </div>
+                        </div>
+                        <div class="field">
+                            <label for="year">Year of the citing papers</label>
+                            <div class="field__row">
+                                <select id="year" style="flex:1"></select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="checks">
+                        <label><input id="incSelf" type="checkbox" checked> Include self-citations</label>
+                        <label><input id="janUnknown" type="checkbox" checked> Show 1 January dates as “month unknown”</label>
+                    </div>
+
+                    <details class="more" id="more">
+                        <summary>More options &amp; API key</summary>
+
+                        <div class="field">
+                            <label for="apiKey">OpenAlex API key (optional: needed for large profiles)</label>
+                            <div class="field__row">
+                                <input id="apiKey" type="password" placeholder="Paste your free key" autocomplete="off" spellcheck="false">
+                            </div>
+                        </div>
+                        <div class="checks">
+                            <label><input id="rememberKey" type="checkbox"> Remember the key in this browser</label>
+                        </div>
+
+                        <div class="search-grid">
+                            <div class="field">
+                                <label for="dois">Extra papers to include (DOIs, one per line)</label>
+                                <textarea id="dois" spellcheck="false" placeholder="10.3390/photonics13060593"></textarea>
+                            </div>
+                            <div class="field">
+                                <label for="exclude">Papers to exclude (DOIs or OpenAlex IDs)</label>
+                                <textarea id="exclude" spellcheck="false" placeholder="papers wrongly attributed"></textarea>
+                            </div>
+                        </div>
+                        <p class="note" style="margin-top:0">Several author IDs can be entered, separated by commas, if OpenAlex has split one person across records. With only DOIs (and no author), just those papers are tracked.</p>
+                    </details>
+
+                    <div class="actions">
+                        <button class="btn btn--primary" id="go" type="submit">Track citations</button>
+                        <button class="btn" id="demo" type="button">Try with Michaël Hemmer's profile</button>
+                        <button class="btn hidden" id="stop" type="button">Stop</button>
+                    </div>
+                </form>
+
+                <div class="status" id="status" role="status" aria-live="polite"></div>
+                <div class="progress hidden" id="progress"><span id="bar"></span></div>
+
+                <div class="key-prompt hidden" id="keyPrompt">
+                    <p id="keyMsg" style="margin-bottom:0.5rem"></p>
+                    <p style="margin:0">Keys are free: create an account at <a href="https://openalex.org/settings/api" target="_blank" rel="noopener">openalex.org/settings/api</a>, paste the key under <em>More options &amp; API key</em> above, and press <em>Track citations</em> again. Results already fetched are reused.</p>
+                </div>
+            </section>
+
+            <!-- ============ Results ============ -->
+            <div id="results" class="tool-stack hidden" style="margin-top:0">
+
+                <section class="stats" aria-label="Summary">
+                    <div class="stat"><b id="sCiting">–</b><span id="sCitingLab">citing papers</span></div>
+                    <div class="stat"><b id="sSelf">–</b><span>of them self-citing</span></div>
+                    <div class="stat"><b id="sPapers">–</b><span>papers cited this year</span></div>
+                    <div class="stat"><b id="sWorks">–</b><span>works in OpenAlex</span></div>
+                </section>
+
+                <section class="tool-card">
+                    <div class="card-head">
+                        <h2 id="monthTitle">Citations per month</h2>
+                        <div class="seg" role="group" aria-label="View">
+                            <button class="btn btn--small" id="vMonthly" type="button" aria-pressed="true">Per month</button>
+                            <button class="btn btn--small" id="vCumul" type="button" aria-pressed="false">Cumulative</button>
+                        </div>
+                    </div>
+                    <ul class="legend" id="monthLegend"></ul>
+                    <div class="chart" id="monthChart"></div>
+                    <p class="note" id="monthNote"></p>
+                </section>
+
+                <section class="tool-card">
+                    <div class="card-head"><h2>Citations per paper</h2></div>
+                    <ul class="legend legend--papers" id="paperLegend"></ul>
+                    <div class="chart" id="paperChart"></div>
+                    <p class="note">The seven most-cited papers each have a colour; the rest are grouped. A citing paper that cites several papers counts once for each.</p>
+                </section>
+
+                <section class="tool-card">
+                    <div class="card-head">
+                        <h2>Paper &times; month</h2>
+                        <button class="btn btn--small hidden" id="heatAll" type="button">Show all papers</button>
+                    </div>
+                    <div class="heat" id="heat"></div>
+                    <div class="heat-scale" id="heatScale"></div>
+                </section>
+
+                <section class="tool-card">
+                    <div class="card-head">
+                        <h2>Per-paper table</h2>
+                        <div class="seg"><button class="btn btn--small hidden" id="ptAll" type="button"></button><button class="btn btn--small" id="csvPapers" type="button">Download CSV</button></div>
+                    </div>
+                    <div class="table-wrap"><table class="data" id="paperTable"></table></div>
+                </section>
+
+                <section class="tool-card">
+                    <div class="card-head">
+                        <h2>Citing papers</h2>
+                        <div class="seg"><button class="btn btn--small hidden" id="ctAll" type="button"></button><button class="btn btn--small" id="csvCiting" type="button">Download CSV</button></div>
+                    </div>
+                    <div class="table-wrap"><table class="data" id="citingTable"></table></div>
+                </section>
+            </div>
+        </div>
+
+        <section class="formulas">
+            <h2>How it works, and what to keep in mind</h2>
+            <ul>
+                <li>The tool finds the author's works in OpenAlex, then every paper published in the chosen year that cites at least one of them. Each citing paper is placed in the month it was published.</li>
+                <li><strong>Counts are lower than Google Scholar's.</strong> OpenAlex only counts a citation when it has the citing paper's reference list and can match it. Google Scholar also counts preprints, theses, slides and duplicates.</li>
+                <li><strong>Many papers with an unknown month are dated 1 January</strong>, which inflates January. By default these are shown as a separate “?” bar.</li>
+                <li>The latest months fill in over several weeks as new papers are indexed.</li>
+                <li>A self-citation is a citing paper that shares an author record with the person tracked.</li>
+                <li>The list of works comes from OpenAlex's author record, not from the ORCID profile. If papers are missing or wrongly included, use <em>More options</em> to add or exclude them.</li>
+                <li><strong>Privacy:</strong> searches go straight from your browser to OpenAlex; this site never sees them. An API key, if you enter one, is sent only to OpenAlex, and is stored in your browser only if you tick “remember”.</li>
+                <li>Data: <a href="https://openalex.org" target="_blank" rel="noopener" style="color:var(--accent-2)">OpenAlex</a>, released under CC0. Without a key, OpenAlex allows a small free daily allowance per visitor; a free key gives ten times more.</li>
+            </ul>
+        </section>
+    </main>
+
+    <footer class="site-footer">
+        <p>&copy; 2026 Michaël Hemmer. All rights reserved.</p>
+    </footer>
+
+    <div class="tooltip" id="tip" role="tooltip"></div>
+
+    <script>
+    /* ============================================================
+       Constants and helpers
+       ============================================================ */
+    const API = "https://api.openalex.org";
+    const DEMO_ORCID = "0000-0002-8614-8203";
+    const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+    const C_OTHERS = "#338ced", C_SELF = "#e76624";            // validated on #101a2e
+    const PAPER_COLORS = ["#338ced","#e76624","#00a888","#d28e05","#e24d8b","#0aac23","#9887ef"];
+    const C_REST = "#5d6a85";
+    const HEAT = ["#0e3d7e","#1757ac","#2370cd","#338ced","#6aabf1","#9dc8f7","#cce3fd"];
+    const HEAT_ZERO = "#16223a";
+    const KEY_STORE = "openalexApiKey";
+
+    const $ = (id) => document.getElementById(id);
+    const short = (id) => String(id || "").replace("https://openalex.org/", "");
+    const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    const clean = (t) => String(t || "(untitled)").replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+    const cut = (t, n) => t.length > n ? t.slice(0, n - 1) + "…" : t;
+    const normDoi = (d) => String(d || "").trim().toLowerCase()
+        .replace(/^https?:\/\/(dx\.)?doi\.org\//, "").replace(/^doi:/, "");
+    const lines = (s) => s.split(/[\n,;]+/).map(x => x.trim()).filter(Boolean);
+    const sleep = (ms, signal) => new Promise((res, rej) => {
+        const t = setTimeout(res, ms);
+        signal && signal.addEventListener("abort", () => { clearTimeout(t); rej(new DOMException("Aborted", "AbortError")); });
+    });
+
+    class OAError extends Error { constructor(kind, msg) { super(msg); this.kind = kind; } }
+
+    /* ============================================================
+       OpenAlex API: requests go straight from the browser.
+       Responses are cached per session, so a rerun after adding
+       a key does not repeat what was already fetched.
+       ============================================================ */
+    const cache = new Map();
+
+    async function oa(path, params, signal) {
+        const qs = new URLSearchParams(params);
+        const cacheKey = path + "?" + qs.toString();
+        if (cache.has(cacheKey)) return cache.get(cacheKey);
+        const key = $("apiKey").value.trim();
+        if (key) qs.set("api_key", key);
+        const url = `${API}/${path}?${qs}`;
+        for (let attempt = 0; ; attempt++) {
+            let res;
+            try {
+                res = await fetch(url, { signal });
+            } catch (e) {
+                if (e.name === "AbortError") throw e;
+                if (attempt >= 3) throw new OAError("network", "Could not reach OpenAlex. Check your connection and try again.");
+                await sleep(1000 * 2 ** attempt, signal);
+                continue;
+            }
+            if (res.ok) {
+                const json = await res.json();
+                cache.set(cacheKey, json);
+                return json;
+            }
+            if (res.status === 401 || res.status === 403) {
+                throw new OAError("auth", key
+                    ? "OpenAlex did not accept the API key. Check that it is copied correctly and activated (OpenAlex emails an activation link)."
+                    : "This search is too large to run without an OpenAlex API key.");
+            }
+            if (res.status === 429) {
+                if (attempt < 2) { await sleep(2500 * 2 ** attempt, signal); continue; }
+                throw new OAError("budget", key
+                    ? "The daily allowance for this API key is used up. Try again tomorrow."
+                    : "The free daily allowance without a key is used up for your connection. A free API key gives ten times more.");
+            }
+            if (res.status === 404) throw new OAError("notfound", "Not found in OpenAlex.");
+            if (attempt >= 3) throw new OAError("http", `OpenAlex returned an error (${res.status}). Try again in a moment.`);
+            await sleep(1000 * 2 ** attempt, signal);
+        }
+    }
+
+    // All results of a list query, 100 per page (OpenAlex's maximum)
+    async function oaAll(path, params, signal, onPage) {
+        const out = [];
+        for (let page = 1; ; page++) {
+            const j = await oa(path, { ...params, per_page: 100, page }, signal);
+            const r = j.results || [];
+            out.push(...r);
+            const total = (j.meta && j.meta.count) || 0;
+            if (onPage) onPage(out.length, total);
+            if (!r.length || out.length >= total || page * 100 >= 10000) break;
+        }
+        return out;
+    }
+
+    async function resolveAuthor(token, signal) {
+        const t = token.replace(/^https?:\/\/(orcid\.org|openalex\.org)\//i, "").replace(/^authors\//i, "").toUpperCase();
+        const sel = { select: "id,display_name,works_count" };
+        if (/^A\d+$/.test(t)) return oa("authors/" + t, sel, signal);
+        if (/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(t)) {
+            try { return await oa("authors/orcid:" + t, sel, signal); }
+            catch (e) {
+                if (e.kind === "notfound") throw new OAError("input", `No OpenAlex author record is linked to ORCID ${t}. Try the OpenAlex author ID instead (search the name at openalex.org).`);
+                throw e;
+            }
+        }
+        throw new OAError("input", `“${token}” is not an ORCID iD (0000-0000-0000-0000) or an OpenAlex author ID (A123…).`);
+    }
+
+    /* ============================================================
+       Main run
+       ============================================================ */
+    let run = null;     // { controller }
+    let data = null;    // fetched results
+    let view = "monthly";
+    let heatShowAll = false, ptShowAll = false, ctShowAll = false;
+
+    function setStatus(msg, pct, isError) {
+        $("status").textContent = msg || "";
+        $("status").classList.toggle("error", !!isError);
+        $("progress").classList.toggle("hidden", pct == null);
+        if (pct != null) $("bar").style.width = Math.max(0, Math.min(100, pct)) + "%";
+    }
+    function setBusy(b) {
+        $("go").disabled = b; $("demo").disabled = b;
+        $("stop").classList.toggle("hidden", !b);
+    }
+
+    async function track() {
+        if (run) run.controller.abort();
+        const controller = new AbortController();
+        run = { controller };
+        const signal = controller.signal;
+        setBusy(true);
+        $("keyPrompt").classList.add("hidden");
+        saveKey();
+
+        try {
+            const year = +$("year").value;
+            const tokens = $("author").value.split(/[\s,;]+/).map(s => s.trim()).filter(Boolean);
+            const extra = lines($("dois").value).map(normDoi);
+            const exclude = new Set(lines($("exclude").value).map(x => normDoi(short(x))));
+            if (!tokens.length && !extra.length) throw new OAError("input", "Enter an ORCID iD or an OpenAlex author ID.");
+
+            // 1. Author record(s)
+            setStatus("Looking up the author…", 2);
+            const authors = [];
+            for (const t of tokens) authors.push(await resolveAuthor(t, signal));
+            const me = new Set(authors.map(a => a.id));
+
+            // 2. Their works
+            const sel = "id,doi,title,publication_year,cited_by_count";
+            let works = [];
+            if (authors.length) {
+                works = await oaAll("works", { filter: "author.id:" + authors.map(a => short(a.id)).join("|"), select: sel },
+                    signal, (n, total) => setStatus(`Fetching works… ${n} of ${total}`, 3 + 7 * n / Math.max(total, 1)));
+            }
+            for (let i = 0; i < extra.length; i += 50) {
+                works.push(...await oaAll("works", { filter: "doi:" + extra.slice(i, i + 50).join("|"), select: sel }, signal));
+            }
+            const byId = new Map();
+            for (const w of works) if (!byId.has(w.id)) byId.set(w.id, w);
+            works = [...byId.values()].filter(w =>
+                !exclude.has(normDoi(w.doi)) && !exclude.has(short(w.id).toLowerCase()));
+            const found = new Set(works.map(w => normDoi(w.doi)));
+            const missing = extra.filter(d => !found.has(d));
+            if (!works.length) throw new OAError("input", "No works found in OpenAlex for this search.");
+
+            // 3. Papers published in the year that cite them, 50 works per query
+            const workIds = new Set(works.map(w => w.id));
+            const cited = works.filter(w => w.cited_by_count > 0);
+            const seen = new Map();
+            for (let i = 0; i < cited.length; i += 50) {
+                const ids = cited.slice(i, i + 50).map(w => short(w.id));
+                setStatus(`Fetching papers from ${year} that cite works ${i + 1}–${i + ids.length} of ${cited.length}…`,
+                    10 + 88 * i / cited.length);
+                const got = await oaAll("works", {
+                    filter: `cites:${ids.join("|")},from_publication_date:${year}-01-01,to_publication_date:${year}-12-31`,
+                    select: "id,doi,title,publication_date,referenced_works,authorships"
+                }, signal);
+                for (const c of got) {
+                    if (seen.has(c.id)) continue;
+                    const hits = (c.referenced_works || []).filter(r => workIds.has(r));
+                    if (!hits.length || !c.publication_date) continue;
+                    const authorIds = (c.authorships || []).map(a => a.author && a.author.id).filter(Boolean);
+                    seen.set(c.id, {
+                        id: c.id, doi: c.doi, title: clean(c.title), date: c.publication_date,
+                        hits, self: authorIds.some(a => me.has(a))
+                    });
+                }
+            }
+
+            data = { year, authors, works, missing, citing: [...seen.values()].sort((a, b) => a.date.localeCompare(b.date)) };
+            assignColors();
+            heatShowAll = ptShowAll = ctShowAll = false;
+            render();
+
+            const who = authors.length ? authors.map(a => a.display_name).join(", ") : "the listed papers";
+            setStatus(`Done: ${who}, ${data.citing.length} citing papers from ${year}.` +
+                (missing.length ? ` Not found in OpenAlex: ${missing.join(", ")}.` : ""), null);
+            const q = new URLSearchParams();
+            if (tokens.length) q.set("author", tokens.join(","));
+            q.set("year", year);
+            history.replaceState(null, "", "?" + q.toString());
+        } catch (e) {
+            if (e.name === "AbortError") { setStatus("Stopped.", null); return; }
+            const msg = e instanceof OAError ? e.message : "Something went wrong: " + e.message;
+            setStatus(msg, null, true);
+            if (e.kind === "auth" || e.kind === "budget") {
+                $("keyMsg").textContent = msg;
+                $("keyPrompt").classList.remove("hidden");
+                $("more").open = true;
+            }
+        } finally {
+            setBusy(false);
+            run = null;
+        }
+    }
+
+    /* ============================================================
+       Colours follow the paper, not its rank under a filter:
+       fixed once per search from the counts including self-citations
+       ============================================================ */
+    function assignColors() {
+        const tot = new Map();
+        for (const c of data.citing) for (const h of c.hits) tot.set(h, (tot.get(h) || 0) + 1);
+        const ranked = [...tot.entries()].sort((a, b) => b[1] - a[1]).map(e => e[0]);
+        data.color = new Map(ranked.slice(0, PAPER_COLORS.length).map((id, i) => [id, PAPER_COLORS[i]]));
+    }
+
+    /* ============================================================
+       Aggregate + render (re-runs on every toggle, no refetch)
+       ============================================================ */
+    function aggregate() {
+        const incSelf = $("incSelf").checked;
+        const janUnknown = $("janUnknown").checked;
+        const list = data.citing.filter(c => incSelf || !c.self);
+        const slot = (c) => (janUnknown && c.date.slice(5) === "01-01") ? 12 : (+c.date.slice(5, 7) - 1);
+        const others = Array(13).fill(0), self = Array(13).fill(0);
+        const per = new Map();
+        for (const c of list) {
+            const m = slot(c);
+            (c.self ? self : others)[m]++;
+            for (const h of c.hits) {
+                if (!per.has(h)) per.set(h, Array(13).fill(0));
+                per.get(h)[m]++;
+            }
+        }
+        const works = new Map(data.works.map(w => [w.id, w]));
+        const papers = [...per.entries()].map(([id, v]) => ({
+            id, v, total: v.reduce((a, b) => a + b, 0), w: works.get(id)
+        })).sort((a, b) => b.total - a.total);
+        const showUnknown = janUnknown && (others[12] + self[12] > 0);
+        return { list, others, self, papers, showUnknown, slot, incSelf };
+    }
+
+    function render() {
+        if (!data) return;
+        const A = aggregate();
+        const nSlots = A.showUnknown ? 13 : 12;
+        const cats = MONTHS.concat(A.showUnknown ? ["?"] : []);
+        const y = data.year;
+
+        $("results").classList.remove("hidden");
+        $("sCiting").textContent = A.list.length;
+        $("sCitingLab").textContent = `citing papers from ${y}`;
+        $("sSelf").textContent = A.incSelf ? data.citing.filter(c => c.self).length : "excl.";
+        $("sPapers").textContent = A.papers.length;
+        $("sWorks").textContent = data.works.length;
+
+        renderMonthly(A, cats, nSlots);
+        renderPapers(A, cats, nSlots);
+        renderHeat(A, cats, nSlots);
+        renderPaperTable(A, cats, nSlots);
+        renderCitingTable(A);
+    }
+
+    function renderMonthly(A, cats, n) {
+        const y = data.year;
+        const unknown = A.others[12] + A.self[12];
+        if (view === "monthly") {
+            $("monthTitle").textContent = `Citations per month, ${y}`;
+            const series = A.incSelf
+                ? [{ name: "Others", color: C_OTHERS, values: A.others.slice(0, n) },
+                   { name: "Self-citations", color: C_SELF, values: A.self.slice(0, n) }]
+                : [{ name: "Citations", color: C_OTHERS, values: A.others.slice(0, n) }];
+            legend($("monthLegend"), series.length > 1 ? series : []);
+            barChart($("monthChart"), cats, series, (i) => {
+                const label = i === 12 ? "Month unknown (dated 1 Jan)" : `${MONTHS[i]} ${y}`;
+                let h = `<b>${label}</b>`;
+                if (A.incSelf) {
+                    h += row(C_OTHERS, `Others: ${A.others[i]}`) + row(C_SELF, `Self-citations: ${A.self[i]}`);
+                }
+                return h + `<div>Total: ${A.others[i] + A.self[i]}</div>`;
+            });
+            $("monthNote").textContent = A.showUnknown
+                ? `“?” = ${unknown} citing paper${unknown === 1 ? "" : "s"} dated exactly 1 January ${y}; OpenAlex often uses that date when only the year is known.`
+                : "";
+        } else {
+            $("monthTitle").textContent = `Cumulative citations, ${y}`;
+            let s = 0;
+            const cum = MONTHS.map((_, i) => (s += A.others[i] + A.self[i]));
+            legend($("monthLegend"), []);
+            lineChart($("monthChart"), MONTHS, cum, (i) => `<b>End of ${MONTHS[i]} ${y}</b><div>${cum[i]} citing papers so far</div>`);
+            $("monthNote").textContent = A.showUnknown
+                ? `Not included: ${unknown} citing paper${unknown === 1 ? "" : "s"} with unknown month (dated 1 January). Total for the year: ${cum[11] + unknown}.`
+                : "";
+        }
+    }
+
+    function renderPapers(A, cats, n) {
+        const colored = A.papers.filter(p => data.color.has(p.id));
+        const rest = A.papers.filter(p => !data.color.has(p.id));
+        const series = colored.map(p => ({
+            name: clean(p.w && p.w.title), color: data.color.get(p.id), values: p.v.slice(0, n), total: p.total
+        }));
+        if (rest.length) {
+            const v = Array(n).fill(0);
+            for (const p of rest) for (let i = 0; i < n; i++) v[i] += p.v[i];
+            series.push({ name: `${rest.length} other paper${rest.length === 1 ? "" : "s"}`, color: C_REST, values: v, total: v.reduce((a, b) => a + b, 0) });
+        }
+        legend($("paperLegend"), series.map(s => ({ ...s, name: `${cut(s.name, 90)} (${s.total})` })));
+        barChart($("paperChart"), cats, series, (i) => {
+            const label = i === 12 ? "Month unknown" : `${MONTHS[i]} ${data.year}`;
+            const rows = series.filter(s => s.values[i] > 0)
+                .map(s => row(s.color, `${esc(cut(s.name, 48))}: ${s.values[i]}`)).join("");
+            return `<b>${label}</b>` + (rows || "<div>No citations</div>");
+        });
+    }
+
+    function renderHeat(A, cats, n) {
+        const max = Math.max(1, ...A.papers.map(p => Math.max(...p.v.slice(0, n))));
+        const cap = 25;
+        const rows = heatShowAll ? A.papers : A.papers.slice(0, cap);
+        $("heatAll").classList.toggle("hidden", A.papers.length <= cap);
+        $("heatAll").textContent = heatShowAll ? `Show top ${cap}` : `Show all ${A.papers.length} papers`;
+        const el = $("heat");
+        el.style.gridTemplateColumns = `minmax(10rem, 22rem) repeat(${n}, minmax(26px, 1fr))`;
+        let h = `<div></div>` + cats.map(c => `<div class="mh">${c}</div>`).join("");
+        for (const p of rows) {
+            const title = clean(p.w && p.w.title);
+            h += `<div class="lab" title="${esc(title)}">${esc(title)}</div>`;
+            for (let i = 0; i < n; i++) {
+                const v = p.v[i];
+                const idx = v ? Math.min(HEAT.length - 1, Math.floor((v / max) * (HEAT.length - 1e-9))) : -1;
+                const bg = v ? HEAT[idx] : HEAT_ZERO;
+                const fg = idx >= 4 ? "var(--ink)" : "var(--paper)";
+                h += `<div class="cell" style="background:${bg};color:${fg}" data-tip="${esc(`<b>${i === 12 ? "Month unknown" : MONTHS[i] + " " + data.year}</b><div>${esc(cut(title, 60))}</div><div>${v} citation${v === 1 ? "" : "s"}</div>`)}">${v || ""}</div>`;
+            }
+        }
+        el.innerHTML = rows.length ? h : `<p class="note">No citations in ${data.year}.</p>`;
+        el.querySelectorAll(".cell").forEach(c => attachTip(c, () => c.dataset.tip));
+        $("heatScale").innerHTML = rows.length
+            ? `<span>0</span><span class="bar" style="background:linear-gradient(90deg,${HEAT_ZERO},${HEAT.join(",")})"></span><span>${max} per month</span>`
+            : "";
+    }
+
+    function renderPaperTable(A, cats, n) {
+        let h = `<thead><tr><th class="t">Paper</th><th>Year</th>${cats.map(c => `<th>${c}</th>`).join("")}<th>Total</th></tr></thead><tbody>`;
+        const capP = 25;
+        $("ptAll").classList.toggle("hidden", A.papers.length <= capP);
+        $("ptAll").textContent = ptShowAll ? `Show top ${capP}` : `Show all ${A.papers.length}`;
+        for (const p of (ptShowAll ? A.papers : A.papers.slice(0, capP))) {
+            const title = esc(clean(p.w && p.w.title));
+            const link = p.w && p.w.doi ? p.w.doi : p.id;
+            h += `<tr><td class="t"><a href="${esc(link)}" target="_blank" rel="noopener">${title}</a></td><td class="num">${p.w ? p.w.publication_year ?? "" : ""}</td>` +
+                p.v.slice(0, n).map(v => `<td class="num${v ? "" : " zero"}">${v}</td>`).join("") +
+                `<td class="total">${p.total}</td></tr>`;
+        }
+        $("paperTable").innerHTML = h + (A.papers.length ? "" : `<tr><td class="t" colspan="${n + 3}">No citations in ${data.year}.</td></tr>`) + "</tbody>";
+    }
+
+    function renderCitingTable(A) {
+        const works = new Map(data.works.map(w => [w.id, w]));
+        let h = `<thead><tr><th>Date</th><th class="t">Citing paper</th><th class="t">Cites</th><th>Self</th></tr></thead><tbody>`;
+        const capC = 50;
+        const shown = (ctShowAll ? A.list : A.list.slice(-capC)).slice().reverse();   // newest first
+        $("ctAll").classList.toggle("hidden", A.list.length <= capC);
+        $("ctAll").textContent = ctShowAll ? `Show latest ${capC}` : `Show all ${A.list.length}`;
+        for (const c of shown) {
+            const link = c.doi || c.id;
+            const citesList = c.hits.map(id => esc(cut(clean(works.get(id) && works.get(id).title), 60))).join("<br>");
+            h += `<tr><td class="num">${c.date}</td><td class="t"><a href="${esc(link)}" target="_blank" rel="noopener">${esc(c.title)}</a></td><td class="t">${citesList}</td><td>${c.self ? '<span class="tag">self</span>' : ""}</td></tr>`;
+        }
+        $("citingTable").innerHTML = h + "</tbody>";
+    }
+
+    /* ============================================================
+       Charts (plain SVG, no library)
+       ============================================================ */
+    const SVGNS = "http://www.w3.org/2000/svg";
+    const W = 760, H = 290, M = { l: 44, r: 10, t: 12, b: 30 };
+
+    function niceStep(max) {
+        const raw = max / 4;
+        const p = 10 ** Math.floor(Math.log10(raw));
+        const f = raw / p;
+        return Math.max(1, (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p);
+    }
+    function frame(el, n, maxVal) {
+        const step = niceStep(Math.max(1, maxVal));
+        const max = Math.max(step, Math.ceil(maxVal / step) * step);
+        const iw = W - M.l - M.r, ih = H - M.t - M.b;
+        const y = (v) => M.t + ih - (v / max) * ih;
+        const bw = iw / n;
+        let s = `<svg viewBox="0 0 ${W} ${H}" xmlns="${SVGNS}" role="img"><g class="grid">`;
+        for (let v = 0; v <= max; v += step) s += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}"/>`;
+        s += `</g><g class="axis">`;
+        for (let v = 0; v <= max; v += step) s += `<text x="${M.l - 8}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+        return { s, y, bw, ih, iw, cx: (i) => M.l + bw * (i + 0.5) };
+    }
+    function xLabels(f, cats) {
+        return cats.map((c, i) => `<text x="${f.cx(i)}" y="${H - 9}" text-anchor="middle">${c}</text>`).join("") + "</g>";
+    }
+
+    function barChart(el, cats, series, tipFn) {
+        const n = cats.length;
+        const totals = cats.map((_, i) => series.reduce((a, s) => a + s.values[i], 0));
+        const f = frame(el, n, Math.max(...totals, 1));
+        let s = f.s + xLabels(f, cats) + "<g>";
+        const bwid = Math.min(40, f.bw * 0.62);
+        for (let i = 0; i < n; i++) {
+            let base = 0;
+            const last = series.map(se => se.values[i] > 0).lastIndexOf(true);
+            series.forEach((se, k) => {
+                const v = se.values[i];
+                if (!v) return;
+                const yb = f.y(base) - (base > 0 ? 2 : 0);      // 2px surface gap between segments
+                const yt = f.y(base + v);
+                const h = Math.max(1, yb - yt);
+                const x = f.cx(i) - bwid / 2;
+                if (k === last) {
+                    const r = Math.min(4, h, bwid / 2);         // rounded data-end only
+                    s += `<path fill="${se.color}" d="M${x},${yb} V${yb - h + r} Q${x},${yb - h} ${x + r},${yb - h} H${x + bwid - r} Q${x + bwid},${yb - h} ${x + bwid},${yb - h + r} V${yb} Z"/>`;
+                } else {
+                    s += `<rect fill="${se.color}" x="${x}" y="${yb - h}" width="${bwid}" height="${h}"/>`;
+                }
+                base += v;
+            });
+        }
+        s += "</g><g>";
+        for (let i = 0; i < n; i++) s += `<rect class="hit" data-i="${i}" x="${M.l + f.bw * i}" y="${M.t}" width="${f.bw}" height="${f.ih}"/>`;
+        el.innerHTML = s + "</g></svg>";
+        el.querySelectorAll(".hit").forEach(r => attachTip(r, () => tipFn(+r.dataset.i)));
+    }
+
+    function lineChart(el, cats, values, tipFn) {
+        const n = cats.length;
+        const f = frame(el, n, Math.max(...values, 1));
+        const pts = values.map((v, i) => `${f.cx(i)},${f.y(v)}`);
+        let s = f.s + xLabels(f, cats);
+        s += `<polyline fill="none" stroke="${C_OTHERS}" stroke-width="2" stroke-linejoin="round" points="${pts.join(" ")}"/>`;
+        s += values.map((v, i) => `<circle cx="${f.cx(i)}" cy="${f.y(v)}" r="4" fill="${C_OTHERS}" stroke="var(--panel)" stroke-width="2"/>`).join("");
+        s += "<g>";
+        for (let i = 0; i < n; i++) s += `<rect class="hit" data-i="${i}" x="${M.l + f.bw * i}" y="${M.t}" width="${f.bw}" height="${f.ih}"/>`;
+        el.innerHTML = s + "</g></svg>";
+        el.querySelectorAll(".hit").forEach(r => attachTip(r, () => tipFn(+r.dataset.i)));
+    }
+
+    function legend(ul, series) {
+        ul.innerHTML = series.map(s => `<li><i style="background:${s.color}"></i><span>${esc(s.name)}</span></li>`).join("");
+    }
+    const row = (color, text) => `<div class="row"><i style="background:${color}"></i><span>${text}</span></div>`;
+
+    /* ---------- tooltip ---------- */
+    const tip = $("tip");
+    function attachTip(el, htmlFn) {
+        const show = (e) => {
+            tip.innerHTML = htmlFn();
+            tip.classList.add("show");
+            const pad = 14, r = tip.getBoundingClientRect();
+            let x = e.clientX + pad, y = e.clientY + pad;
+            if (x + r.width > innerWidth - 8) x = e.clientX - r.width - pad;
+            if (y + r.height > innerHeight - 8) y = e.clientY - r.height - pad;
+            tip.style.left = Math.max(8, x) + "px";
+            tip.style.top = Math.max(8, y) + "px";
+        };
+        el.addEventListener("pointermove", show);
+        el.addEventListener("pointerdown", show);
+        el.addEventListener("pointerleave", () => tip.classList.remove("show"));
+    }
+    addEventListener("scroll", () => tip.classList.remove("show"), { passive: true });
+
+    /* ============================================================
+       CSV export
+       ============================================================ */
+    function csvCell(v) {
+        const s = String(v ?? "");
+        return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    }
+    function download(name, rows) {
+        const blob = new Blob(["\ufeff" + rows.map(r => r.map(csvCell).join(",")).join("\n")], { type: "text/csv;charset=utf-8" });
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    }
+    $("csvPapers").addEventListener("click", () => {
+        if (!data) return;
+        const A = aggregate(), n = A.showUnknown ? 13 : 12;
+        const head = ["Title", "Year", "DOI", ...MONTHS, ...(A.showUnknown ? ["Unknown month"] : []), "Total"];
+        download(`citations_${data.year}_per_paper.csv`, [head, ...A.papers.map(p =>
+            [clean(p.w && p.w.title), p.w ? p.w.publication_year : "", p.w ? p.w.doi || "" : "", ...p.v.slice(0, n), p.total])]);
+    });
+    $("csvCiting").addEventListener("click", () => {
+        if (!data) return;
+        const A = aggregate();
+        const works = new Map(data.works.map(w => [w.id, w]));
+        download(`citations_${data.year}_citing_papers.csv`, [["Date", "Citing paper", "Citing DOI", "Self-citation", "Cites"],
+            ...A.list.map(c => [c.date, c.title, c.doi || "", c.self ? "yes" : "no",
+                c.hits.map(id => clean(works.get(id) && works.get(id).title)).join(" | ")])]);
+    });
+
+    /* ============================================================
+       API key: kept only in this browser, and only if asked
+       ============================================================ */
+    function saveKey() {
+        try {
+            if ($("rememberKey").checked && $("apiKey").value.trim()) localStorage.setItem(KEY_STORE, $("apiKey").value.trim());
+            else localStorage.removeItem(KEY_STORE);
+        } catch (e) { /* storage unavailable: key lives in the field only */ }
+    }
+    try {
+        const k = localStorage.getItem(KEY_STORE);
+        if (k) { $("apiKey").value = k; $("rememberKey").checked = true; }
+    } catch (e) { }
+    $("rememberKey").addEventListener("change", saveKey);
+
+    /* ============================================================
+       Wire everything up
+       ============================================================ */
+    const thisYear = new Date().getFullYear();
+    for (let y = thisYear; y >= 2010; y--) $("year").add(new Option(y, y));
+
+    $("form").addEventListener("submit", (e) => { e.preventDefault(); track(); });
+    $("demo").addEventListener("click", () => { $("author").value = DEMO_ORCID; track(); });
+    $("stop").addEventListener("click", () => run && run.controller.abort());
+    $("incSelf").addEventListener("change", render);
+    $("janUnknown").addEventListener("change", render);
+    $("vMonthly").addEventListener("click", () => { view = "monthly"; $("vMonthly").setAttribute("aria-pressed", "true"); $("vCumul").setAttribute("aria-pressed", "false"); render(); });
+    $("vCumul").addEventListener("click", () => { view = "cumulative"; $("vCumul").setAttribute("aria-pressed", "true"); $("vMonthly").setAttribute("aria-pressed", "false"); render(); });
+    $("heatAll").addEventListener("click", () => { heatShowAll = !heatShowAll; render(); });
+    $("ptAll").addEventListener("click", () => { ptShowAll = !ptShowAll; render(); });
+    $("ctAll").addEventListener("click", () => { ctShowAll = !ctShowAll; render(); });
+
+    // Shareable links: citations.html?author=0000-0002-8614-8203&year=2026
+    const params = new URLSearchParams(location.search);
+    if (params.get("year")) $("year").value = params.get("year");
+    if (params.get("author")) { $("author").value = params.get("author"); track(); }
+    </script>
+    <noscript><p style="text-align:center">This tool needs JavaScript.</p></noscript>
+
+    <script data-goatcounter="https://michaelhemmer.goatcounter.com/count"
+            async src="//gc.zgo.at/count.js"></script>
+
+</body>
+</html>
